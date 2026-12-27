@@ -1,0 +1,121 @@
+name: Weekly YouTube Long-Form Video
+
+on:
+  schedule:
+    # 14:00 UTC = 19:30 IST every Sunday
+    - cron: '0 14 * * 0'
+  workflow_dispatch:
+    inputs:
+      topic:
+        description: 'Optional custom topic (leave blank to pick from queue or Gemini)'
+        required: false
+        type: string
+      dry_run:
+        description: 'Use built-in sample script (no Gemini API call)'
+        required: false
+        default: false
+        type: boolean
+      skip_upload:
+        description: 'Render only and save artifact (do not upload to YouTube)'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: yt-auto-long
+  cancel-in-progress: false
+
+jobs:
+  produce-and-upload-long:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install Chromium system dependencies and fonts
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            ffmpeg \
+            fonts-dejavu-core \
+            fonts-liberation \
+            fonts-noto-core \
+            fonts-inter \
+            libatk1.0-0 \
+            libatk-bridge2.0-0 \
+            libcups2 \
+            libdrm2 \
+            libgbm1 \
+            libnspr4 \
+            libnss3 \
+            libpango-1.0-0 \
+            libxcomposite1 \
+            libxdamage1 \
+            libxfixes3 \
+            libxkbcommon0 \
+            libxrandr2 \
+            libasound2t64 || sudo apt-get install -y --no-install-recommends libasound2
+
+      - name: Install npm dependencies
+        run: npm ci || npm install
+
+      - name: Ensure Remotion headless browser is installed
+        run: npx remotion browser ensure
+
+      - name: Generate, render, and upload long-form video
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+          CHANNEL_NAME: ${{ vars.CHANNEL_NAME || 'SIGNAL LAB' }}
+          GEMINI_TEXT_MODEL: ${{ vars.GEMINI_TEXT_MODEL || 'gemini-helium' }}
+          GEMINI_TTS_MODEL: ${{ vars.GEMINI_TTS_MODEL || 'gemini-3.8-flash-tts' }}
+          GEMINI_TTS_VOICE: ${{ vars.GEMINI_TTS_VOICE || 'Charon' }}
+          YOUTUBE_PRIVACY_STATUS: ${{ vars.YOUTUBE_PRIVACY_STATUS || 'public' }}
+          INPUT_TOPIC: ${{ inputs.topic || '' }}
+          INPUT_DRY_RUN: ${{ inputs.dry_run || false }}
+          INPUT_SKIP_UPLOAD: ${{ inputs.skip_upload || false }}
+        run: |
+          ARGS=(--format long)
+          if [ -n "$INPUT_TOPIC" ]; then
+            ARGS+=(--topic "$INPUT_TOPIC")
+          fi
+          if [ "$INPUT_DRY_RUN" = "true" ]; then
+            ARGS+=(--dry-run)
+          fi
+          if [ "$INPUT_SKIP_UPLOAD" = "true" ]; then
+            ARGS+=(--skip-upload)
+          fi
+          npx tsx scripts/generate.ts "${ARGS[@]}"
+
+      - name: Upload rendered video & thumbnail artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: long-${{ github.run_number }}
+          path: out/*
+          retention-days: 7
+          if-no-files-found: ignore
+
+      - name: Commit updated video history
+        if: success() && inputs.skip_upload != true
+        run: |
+          if ! git diff --quiet data/history.json; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add data/history.json
+            git commit -m "chore: record published Long-form video (#${{ github.run_number }})"
+            git push
+          fi

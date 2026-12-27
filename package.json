@@ -1,0 +1,37 @@
+{
+  "name": "yt-auto-studio",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Automated Tech, AI & Science YouTube channel powered by Gemini API (scripts + TTS) and Remotion (code-based motion graphics).",
+  "scripts": {
+    "generate:short": "tsx scripts/generate.ts --format short",
+    "generate:long": "tsx scripts/generate.ts --format long",
+    "dry-run:short": "tsx scripts/generate.ts --format short --dry-run --skip-upload",
+    "dry-run:long": "tsx scripts/generate.ts --format long --dry-run --skip-upload",
+    "token": "node scripts/get-youtube-token.mjs",
+    "check": "tsx scripts/check-env.ts",
+    "studio": "remotion studio src/index.ts",
+    "typecheck": "tsc --noEmit",
+    "build:bundle": "remotion bundle src/index.ts"
+  },
+  "dependencies": {
+    "@google/genai": "^3.8.0",
+    "@remotion/bundler": "4.0.440",
+    "@remotion/cli": "4.0.440",
+    "@remotion/renderer": "4.0.440",
+    "dotenv": "^16.6.1",
+    "googleapis": "^159.0.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "remotion": "4.0.440",
+    "zod": "4.3.6"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "tsx": "^4.20.0",
+    "typescript": "^5.8.3"
+  }
+}
